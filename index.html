@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,user-scalable=no">
+<title>DEZERT DOOM - Dezert Audio</title>
+<link href="https://fonts.googleapis.com/css2?family=Press+Start+2P&display=swap" rel="stylesheet">
+<style>
+*{margin:0;padding:0;box-sizing:border-box}
+html,body{width:100%;height:100%;overflow:hidden;background:#1a1020;touch-action:none}
+#wrap{position:relative;width:100%;height:100%;display:flex;align-items:center;justify-content:center}
+#c{background:#000;image-rendering:pixelated;image-rendering:crisp-edges}
+
+/* Overlay styles - matching Dezert Runner aesthetic */
+#overlay{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(10,5,15,0.95);z-index:50;align-items:center;justify-content:center}
+#overlay.active{display:flex}
+.ov-panel{display:flex;flex-direction:column;align-items:center;padding:20px;max-width:320px}
+.ov-hidden{display:none!important}
+.ov-title{font:bold 28px 'Press Start 2P',monospace;color:#ff6644;text-shadow:4px 4px 0 #000;margin-bottom:8px;letter-spacing:2px}
+.ov-subtitle{font:14px 'Press Start 2P',monospace;color:#ffcc88;text-shadow:2px 2px 0 #000;margin-bottom:4px}
+.ov-brand{font:10px 'Press Start 2P',monospace;color:#aa8866;margin-bottom:16px}
+.ov-btn{font:bold 14px 'Press Start 2P',monospace;color:#ffcc88;background:rgba(255,200,180,0.1);border:3px solid rgba(255,200,180,0.4);padding:14px 32px;margin:8px 0;cursor:pointer;min-width:200px;text-align:center;transition:all 0.1s}
+.ov-btn:hover,.ov-btn:active{background:rgba(255,200,180,0.2);border-color:rgba(255,200,180,0.7)}
+.ov-heading{font:bold 16px 'Press Start 2P',monospace;color:#ff6644;text-shadow:2px 2px 0 #000;margin-bottom:16px}
+.ov-text{font:10px monospace;color:#ccaa88;line-height:1.8;text-align:left;white-space:pre-wrap;max-height:200px;overflow-y:auto;padding:10px;background:rgba(0,0,0,0.3);border:2px solid rgba(255,200,180,0.2);margin-bottom:16px}
+.ov-back{font:10px 'Press Start 2P',monospace;color:#aa8866;background:none;border:2px solid #aa8866;padding:8px 16px;cursor:pointer}
+.ov-back:hover{color:#ffcc88;border-color:#ffcc88}
+
+/* Mobile controls */
+#mobile-controls{display:none;position:fixed;bottom:20px;left:0;right:0;z-index:10;pointer-events:none}
+.mobile-btn{position:fixed;width:60px;height:60px;background:rgba(255,200,180,0.15);border:2px solid rgba(255,200,180,0.3);border-radius:8px;font:bold 10px 'Press Start 2P',monospace;color:rgba(255,200,180,0.6);display:flex;align-items:center;justify-content:center;pointer-events:auto}
+
+/* Fullscreen prompt - matching Dezert Runner */
+#fullscreen-prompt{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:linear-gradient(180deg,#1a1020 0%,#2a1530 50%,#1a1020 100%);z-index:150;flex-direction:column;align-items:center;justify-content:center;color:#ffcc88;font-family:'Press Start 2P',monospace;text-align:center;padding:20px}
+#fullscreen-prompt.visible{display:flex}
+.fs-title{font-size:32px;color:#ff6644;text-shadow:4px 4px 0 #000;margin-bottom:8px}
+.fs-subtitle{font-size:14px;color:#ffcc88;margin-bottom:24px}
+#btn-fullscreen{padding:20px 40px;font:bold 18px 'Press Start 2P',monospace;color:#ffcc88;background:rgba(255,200,180,0.1);border:2px solid rgba(255,200,180,0.4);border-radius:8px;cursor:pointer}
+
+/* Rotate prompt */
+#rotate-prompt{display:none;position:fixed;top:0;left:0;width:100%;height:100%;background:rgba(10,5,15,0.95);z-index:100;flex-direction:column;align-items:center;justify-content:center;color:#ffcc88;font:bold 18px monospace;text-align:center;padding:20px}
+</style>
+</head>
+<body>
+<div id="fullscreen-prompt">
+  <div class="fs-title">DEZERT</div>
+  <div class="fs-subtitle">DOOM</div>
+  <button id="btn-fullscreen">PLAY FULLSCREEN</button>
+</div>
+<div id="rotate-prompt">Rotate your phone to landscape mode</div>
+<div id="wrap">
+  <canvas id="c"></canvas>
+  <div id="overlay" class="active">
+    <div id="scr-title" class="ov-panel">
+      <div class="ov-title">DEZERT</div>
+      <div class="ov-subtitle">DOOM</div>
+      <div class="ov-brand">Dezert Audio</div>
+      <button class="ov-btn" id="btn-start">START</button>
+      <button class="ov-btn" id="btn-howto">HOW TO PLAY</button>
+    </div>
+    <div id="scr-howto" class="ov-panel ov-hidden">
+      <div class="ov-heading">HOW TO PLAY</div>
+      <div class="ov-text" id="howto-text">CONTROLS:
+
+WASD / Arrow Keys = Move
+Mouse = Look around
+Click = Shoot
+Shift = Run
+Space = Use/Open doors
+
+OBJECTIVE:
+Survive the desert dungeon!
+Find keys, kill enemies, reach the exit.</div>
+      <button class="ov-back" id="btn-back">BACK</button>
+    </div>
+  </div>
+</div>
+<div id="mobile-controls">
+  <div class="mobile-btn" id="btn-shoot" style="right:20px;bottom:20px">FIRE</div>
+</div>
+
+<script>
+// === DEZERT DOOM - Raycasting FPS Engine ===
+// Aesthetic matching Dezert Runner
+
+var canvas=document.getElementById("c");
+var ctx=canvas.getContext("2d");
+var W=320,H=200; // Classic low-res for retro feel
+canvas.width=W;canvas.height=H;
+
+// Colors - desert/doom palette
+var C_SKY="#442233";
+var C_FLOOR="#553322";
+var C_WALL1="#aa7755";
+var C_WALL2="#885533";
+var C_WALL_DARK="#664422";
+
+// Player state
+var player={
+  x:2.5,
+  y:2.5,
+  angle:0,
+  moveSpeed:0.05,
+  rotSpeed:0.03
+};
+
+// Simple test map (1=wall, 0=empty)
+var map=[
+  [1,1,1,1,1,1,1,1,1,1],
+  [1,0,0,0,0,0,0,0,0,1],
+  [1,0,1,1,0,0,1,1,0,1],
+  [1,0,1,0,0,0,0,1,0,1],
+  [1,0,0,0,0,0,0,0,0,1],
+  [1,0,0,0,0,0,0,0,0,1],
+  [1,0,1,0,0,0,0,1,0,1],
+  [1,0,1,1,0,0,1,1,0,1],
+  [1,0,0,0,0,0,0,0,0,1],
+  [1,1,1,1,1,1,1,1,1,1]
+];
+var mapW=map[0].length;
+var mapH=map.length;
+
+// Input state
+var keys={};
+var mouseX=0,mouseDX=0;
+var pointerLocked=false;
+
+// Game state
+var state="title";
+var overlay=document.getElementById("overlay");
+var scrTitle=document.getElementById("scr-title");
+var scrHowto=document.getElementById("scr-howto");
+
+function showScreen(name){
+  scrTitle.classList.add("ov-hidden");
+  scrHowto.classList.add("ov-hidden");
+  if(name==="title"){scrTitle.classList.remove("ov-hidden");overlay.classList.add("active");}
+  else if(name==="howto"){scrHowto.classList.remove("ov-hidden");overlay.classList.add("active");}
+  else if(name==="playing"){overlay.classList.remove("active");}
+}
+
+function startGame(){
+  state="playing";
+  showScreen("playing");
+  canvas.requestPointerLock();
+}
+
+// Event listeners
+document.getElementById("btn-start").addEventListener("click",startGame);
+document.getElementById("btn-howto").addEventListener("click",function(){showScreen("howto");});
+document.getElementById("btn-back").addEventListener("click",function(){showScreen("title");});
+
+document.addEventListener("keydown",function(e){keys[e.code]=true;});
+document.addEventListener("keyup",function(e){keys[e.code]=false;});
+document.addEventListener("mousemove",function(e){
+  if(pointerLocked){
+    mouseDX+=e.movementX;
+  }
+});
+document.addEventListener("pointerlockchange",function(){
+  pointerLocked=document.pointerLockElement===canvas;
+});
+canvas.addEventListener("click",function(){
+  if(state==="playing"&&!pointerLocked){
+    canvas.requestPointerLock();
+  }
+});
+
+// === RAYCASTING ENGINE ===
+function castRay(angle){
+  var sin=Math.sin(angle);
+  var cos=Math.cos(angle);
+  var x=player.x,y=player.y;
+
+  // DDA algorithm
+  var mapX=Math.floor(x),mapY=Math.floor(y);
+  var deltaX=Math.abs(1/cos)||1e10;
+  var deltaY=Math.abs(1/sin)||1e10;
+  var stepX,stepY,sideDistX,sideDistY;
+
+  if(cos<0){stepX=-1;sideDistX=(x-mapX)*deltaX;}
+  else{stepX=1;sideDistX=(mapX+1-x)*deltaX;}
+  if(sin<0){stepY=-1;sideDistY=(y-mapY)*deltaY;}
+  else{stepY=1;sideDistY=(mapY+1-y)*deltaY;}
+
+  var hit=0,side=0;
+  while(hit===0){
+    if(sideDistX<sideDistY){
+      sideDistX+=deltaX;mapX+=stepX;side=0;
+    }else{
+      sideDistY+=deltaY;mapY+=stepY;side=1;
+    }
+    if(mapX<0||mapX>=mapW||mapY<0||mapY>=mapH){hit=1;break;}
+    if(map[mapY][mapX]>0)hit=1;
+  }
+
+  var dist;
+  if(side===0)dist=(mapX-x+(1-stepX)/2)/cos;
+  else dist=(mapY-y+(1-stepY)/2)/sin;
+
+  return{dist:Math.abs(dist),side:side};
+}
+
+function render(){
+  // Sky
+  ctx.fillStyle=C_SKY;
+  ctx.fillRect(0,0,W,H/2);
+  // Floor
+  ctx.fillStyle=C_FLOOR;
+  ctx.fillRect(0,H/2,W,H/2);
+
+  // Cast rays for each column
+  var fov=Math.PI/3; // 60 degrees
+  for(var x=0;x<W;x++){
+    var rayAngle=player.angle-fov/2+fov*(x/W);
+    var ray=castRay(rayAngle);
+
+    // Fix fisheye
+    var correctedDist=ray.dist*Math.cos(rayAngle-player.angle);
+
+    // Wall height
+    var wallH=Math.min(H*2,H/correctedDist);
+    var wallTop=(H-wallH)/2;
+
+    // Wall color based on side (lighting)
+    if(ray.side===0)ctx.fillStyle=C_WALL1;
+    else ctx.fillStyle=C_WALL2;
+
+    // Distance fog
+    if(correctedDist>4){
+      var fog=Math.min(1,(correctedDist-4)/6);
+      ctx.globalAlpha=1-fog*0.7;
+    }
+
+    ctx.fillRect(x,wallTop,1,wallH);
+    ctx.globalAlpha=1;
+  }
+}
+
+function update(){
+  if(state!=="playing")return;
+
+  // Mouse look
+  player.angle+=mouseDX*0.002;
+  mouseDX=0;
+
+  // Movement
+  var moveX=0,moveY=0;
+  var cos=Math.cos(player.angle);
+  var sin=Math.sin(player.angle);
+  var speed=keys["ShiftLeft"]?player.moveSpeed*1.5:player.moveSpeed;
+
+  if(keys["KeyW"]||keys["ArrowUp"]){moveX+=cos*speed;moveY+=sin*speed;}
+  if(keys["KeyS"]||keys["ArrowDown"]){moveX-=cos*speed;moveY-=sin*speed;}
+  if(keys["KeyA"]||keys["ArrowLeft"]){moveX+=sin*speed;moveY-=cos*speed;}
+  if(keys["KeyD"]||keys["ArrowRight"]){moveX-=sin*speed;moveY+=cos*speed;}
+
+  // Collision detection
+  var newX=player.x+moveX;
+  var newY=player.y+moveY;
+  var margin=0.2;
+
+  if(map[Math.floor(player.y)][Math.floor(newX+margin)]===0&&
+     map[Math.floor(player.y)][Math.floor(newX-margin)]===0){
+    player.x=newX;
+  }
+  if(map[Math.floor(newY+margin)][Math.floor(player.x)]===0&&
+     map[Math.floor(newY-margin)][Math.floor(player.x)]===0){
+    player.y=newY;
+  }
+
+  // Keyboard rotation (fallback)
+  if(keys["KeyQ"])player.angle-=player.rotSpeed;
+  if(keys["KeyE"])player.angle+=player.rotSpeed;
+}
+
+function loop(){
+  update();
+  render();
+  requestAnimationFrame(loop);
+}
+
+// === RESIZE ===
+function resize(){
+  var scale=Math.min(window.innerWidth/W,window.innerHeight/H);
+  canvas.style.width=(W*scale)+"px";
+  canvas.style.height=(H*scale)+"px";
+}
+window.addEventListener("resize",resize);
+resize();
+
+// === MOBILE DETECTION ===
+var isMobile="ontouchstart"in window||navigator.maxTouchPoints>0;
+var fullscreenPrompt=document.getElementById("fullscreen-prompt");
+var isEmbedded=window.self!==window.top;
+
+function enterFullscreen(){
+  if(isMobile&&isEmbedded){
+    window.open("https://dylan93-web.github.io/dezert-doom/","_blank");
+    fullscreenPrompt.classList.remove("visible");
+    return;
+  }
+  var elem=document.documentElement;
+  if(elem.requestFullscreen)elem.requestFullscreen();
+  else if(elem.webkitRequestFullscreen)elem.webkitRequestFullscreen();
+  fullscreenPrompt.classList.remove("visible");
+}
+document.getElementById("btn-fullscreen").addEventListener("click",enterFullscreen);
+if(isMobile)fullscreenPrompt.classList.add("visible");
+
+// Start
+loop();
+</script>
+</body>
+</html>
